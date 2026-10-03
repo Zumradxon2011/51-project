@@ -22,6 +22,15 @@ app.use(express.static(path.join(__dirname, "../client/dist")));
 // 3. Swagger va Routelar ulanadi
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
+const fs = require("fs");
+const indexHtmlPath = path.join(__dirname, "../client/dist/index.html");
+app.get("/", (req, res) => {
+  if (fs.existsSync(indexHtmlPath)) {
+    return res.sendFile(indexHtmlPath);
+  }
+  res.json({ message: "CineBook API ishlayapti", docs: "/api-docs" });
+});
+
 app.use("/auth", authRoutes);
 app.use("/movies", moviesRoutes);
 app.use("/sessions", sessionsRoutes);
