@@ -2,5 +2,6 @@ node_modules/
 .env
 npm-debug.log*
 server.log
+out.log
+err.log
 client/node_modules/
-client/dist/
