@@ -1,3 +1,4 @@
+const path = require("path");
 const swaggerJSDoc = require("swagger-jsdoc");
 
 const options = {
@@ -18,7 +19,9 @@ const options = {
       }
     }
   },
-  apis: ["./src/routes/*.js"]
+  // Absolute path so the spec builds from any working directory (e.g. the MCP
+  // server). Glob needs forward slashes, so normalize Windows backslashes.
+  apis: [path.join(__dirname, "routes", "*.js").replace(/\\/g, "/")]
 };
 
 module.exports = swaggerJSDoc(options);

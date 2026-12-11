@@ -9,21 +9,26 @@ export default function MoviesSection({ onSelectMovie }) {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
 
-  const fetchMovies = async () => {
-    setLoading(true);
-    try {
-      const res = await api.getMovies(genre, page, 6);
-      setMovies(res.data || []);
-      setTotalPages(res.totalPages || 1);
-    } catch (err) {
-      console.error("Filmlarni yuklashda xato:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    // Ignore a slow old response if genre/page changed meanwhile
+    let ignore = false;
+    const fetchMovies = async () => {
+      setLoading(true);
+      try {
+        const res = await api.getMovies(genre, page, 6);
+        if (ignore) return;
+        setMovies(res.data || []);
+        setTotalPages(res.totalPages || 1);
+      } catch (err) {
+        console.error("Filmlarni yuklashda xato:", err);
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
     fetchMovies();
+    return () => {
+      ignore = true;
+    };
   }, [genre, page]);
 
   const handleGenreChange = (newGenre) => {

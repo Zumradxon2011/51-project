@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { X, Check, Armchair, AlertCircle, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useEffectEvent } from 'react';
+import { X, Sparkles } from 'lucide-react';
 import { api } from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 export default function SeatPickerModal({ movieId, onClose }) {
   const { user, openAuth, showToast, fetchMyBookings } = useAuth();
@@ -12,6 +12,13 @@ export default function SeatPickerModal({ movieId, onClose }) {
   const [selectedSeats, setSelectedSeats] = useState([]); // [{ row, seat }]
   const [loading, setLoading] = useState(true);
   const [bookingLoading, setBookingLoading] = useState(false);
+
+  // onClose is a new arrow function on every parent render; as an effect
+  // event it is not a dependency, so the movie is not re-fetched each time.
+  const handleMovieLoadError = useEffectEvent(() => {
+    showToast("Film ma'lumotlarini yuklab bo'lmadi", 'error');
+    onClose();
+  });
 
   useEffect(() => {
     if (!movieId) return;
@@ -25,9 +32,8 @@ export default function SeatPickerModal({ movieId, onClose }) {
         if (sessList.length > 0) {
           setActiveSessionId(sessList[0].id);
         }
-      } catch (err) {
-        showToast("Film ma'lumotlarini yuklab bo'lmadi", 'error');
-        onClose();
+      } catch {
+        handleMovieLoadError();
       } finally {
         setLoading(false);
       }
@@ -43,12 +49,12 @@ export default function SeatPickerModal({ movieId, onClose }) {
       try {
         const data = await api.getSessionSeats(activeSessionId);
         setSessionSeats(data);
-      } catch (err) {
+      } catch {
         showToast("Zal o'rindiqlarini yuklab bo'lmadi", 'error');
       }
     };
     fetchSeats();
-  }, [activeSessionId]);
+  }, [activeSessionId, showToast]);
 
   const toggleSeat = (row, seat, isTaken) => {
     if (isTaken) {

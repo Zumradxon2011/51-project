@@ -1,6 +1,6 @@
 import React from 'react';
-import { Film, Ticket, FileCode, LogOut, User as UserIcon, LogIn } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { Film, Ticket, FileCode, LogOut } from 'lucide-react';
+import { useAuth } from '../context/useAuth';
 
 export default function Navbar({ onOpenMyBookings }) {
   const { user, logout, openAuth, myBookings } = useAuth();

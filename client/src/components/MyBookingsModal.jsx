@@ -1,19 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { X, Ticket, Calendar, Trash2, AlertCircle } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { X, Ticket, Calendar, Trash2 } from 'lucide-react';
+import { useAuth } from '../context/useAuth';
 import { api } from '../services/api';
 
+// Chrome ships no Uzbek month names (toLocaleString('uz-UZ') gives "M10"),
+// so format "2026-10-04T15:00" as "4-okt, 15:00" by hand.
+const UZ_MONTHS = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+function formatSessionTime(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${d.getDate()}-${UZ_MONTHS[d.getMonth()]}, ${hh}:${mm}`;
+}
+
 export default function MyBookingsModal({ isOpen, onClose }) {
-  const { user, myBookings, fetchMyBookings, showToast } = useAuth();
+  const { myBookings, fetchMyBookings, showToast } = useAuth();
   const [sessionsMap, setSessionsMap] = useState({});
-  const [loading, setLoading] = useState(false);
+  // Spinner only until the first load finishes; later opens refresh quietly
+  // in the background instead of hiding the list (it used to flicker away).
+  const [loaded, setLoaded] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
 
   useEffect(() => {
     if (!isOpen) return;
 
     const loadData = async () => {
-      setLoading(true);
       try {
         await fetchMyBookings();
         const allSessions = await api.getAllSessions();
@@ -25,12 +37,12 @@ export default function MyBookingsModal({ isOpen, onClose }) {
       } catch (err) {
         console.error("Chiptalar ma'lumotlarini yuklashda xatolik:", err);
       } finally {
-        setLoading(false);
+        setLoaded(true);
       }
     };
 
     loadData();
-  }, [isOpen]);
+  }, [isOpen, fetchMyBookings]);
 
   const handleCancel = async (bookingId) => {
     if (!window.confirm("Haqiqatan ham ushbu chiptani bekor qilmoqchimisiz?")) {
@@ -80,7 +92,7 @@ export default function MyBookingsModal({ isOpen, onClose }) {
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto flex-1 space-y-4">
-          {loading ? (
+          {!loaded ? (
             <div className="py-20 text-center">
               <div className="w-10 h-10 border-3 border-white/10 border-t-amber-400 rounded-full animate-spin mx-auto mb-3" />
               <p className="text-sm text-slate-400">Chiptalar yuklanmoqda...</p>
@@ -98,14 +110,7 @@ export default function MyBookingsModal({ isOpen, onClose }) {
               const session = sessionsMap[b.sessionId] || {};
               const movieTitle = session.movie ? session.movie.title : `Seans #${b.sessionId}`;
               const hall = session.hall ? `Zal ${session.hall}` : 'Asosiy zal';
-              const time = session.time
-                ? new Date(session.time).toLocaleString('uz-UZ', {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })
-                : 'Bugun';
+              const time = session.time ? formatSessionTime(session.time) : 'Bugun';
 
               return (
                 <div

@@ -1,4 +1,8 @@
-const users = [];
+const mongoose = require("mongoose");
+const Movie = require("../models/Movie");
+const Session = require("../models/Session");
+
+// Seed data: inserted into MongoDB only when the collections are empty
 
 const movies = [
   {
@@ -124,11 +128,34 @@ const sessions = [
   { id: 18, movieId: 10, time: "2026-10-07T20:15", hall: "C", rows: 4, seatsPerRow: 6 }
 ];
 
-const bookings = [];
+async function seed() {
+  if ((await Movie.countDocuments()) === 0) {
+    await Movie.insertMany(movies);
+    console.log(`Seed: ${movies.length} ta film qo'shildi`);
+  }
+  if ((await Session.countDocuments()) === 0) {
+    await Session.insertMany(sessions);
+    console.log(`Seed: ${sessions.length} ta seans qo'shildi`);
+  }
+}
 
-module.exports = {
-  users,
-  movies,
-  sessions,
-  bookings
-};
+async function connectDB() {
+  const uri = process.env.MONGO_URI;
+  if (!uri) {
+    throw new Error("MONGO_URI .env faylida berilmagan");
+  }
+  try {
+    await mongoose.connect(uri);
+  } catch (err) {
+    // Some local setups (VPN / local DNS proxy on 127.0.0.1) can't resolve the
+    // SRV record of a mongodb+srv:// URI. Retry once using public DNS servers.
+    if (!String(err.message).includes("querySrv")) throw err;
+    console.warn("SRV DNS so'rovi o'tmadi, ochiq DNS (8.8.8.8, 1.1.1.1) bilan qayta urinilmoqda...");
+    require("dns").setServers(["8.8.8.8", "1.1.1.1"]);
+    await mongoose.connect(uri);
+  }
+  console.log("MongoDB ulandi");
+  await seed();
+}
+
+module.exports = { connectDB, movies, sessions };

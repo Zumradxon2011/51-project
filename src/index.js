@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const swaggerUi = require("swagger-ui-express");
 const swaggerSpec = require("./swagger");
+const { connectDB } = require("./data/db");
 
 const authRoutes = require("./routes/auth");
 const moviesRoutes = require("./routes/movies");
@@ -20,6 +21,8 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, "../client/dist")));
 
 // 3. Swagger va Routelar ulanadi
+// Raw OpenAPI spec: the MCP server reads it to build its tools
+app.get("/api-docs.json", (req, res) => res.json(swaggerSpec));
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 const fs = require("fs");
@@ -36,8 +39,26 @@ app.use("/movies", moviesRoutes);
 app.use("/sessions", sessionsRoutes);
 app.use("/bookings", bookingsRoutes);
 
-// 4. Server ishga tushiriladi
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+// Unknown routes: JSON like every other API error (Express default is HTML)
+app.use((req, res) => {
+  res.status(404).json({ error: "Bunday manzil topilmadi" });
 });
+
+// Express 5 forwards rejected async handlers here: answer with JSON, not HTML
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: "Serverda xatolik yuz berdi" });
+});
+
+// 4. Avval MongoDB'ga ulanamiz, keyin server ishga tushadi
+const PORT = process.env.PORT || 3000;
+connectDB()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("MongoDB'ga ulanib bo'lmadi:", err.message);
+    process.exit(1);
+  });

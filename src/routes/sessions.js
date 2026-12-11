@@ -1,5 +1,7 @@
 const express = require("express");
-const { sessions, bookings, movies } = require("../data/db");
+const Session = require("../models/Session");
+const Movie = require("../models/Movie");
+const Booking = require("../models/Booking");
 
 const router = express.Router();
 
@@ -20,11 +22,14 @@ const router = express.Router();
  *       200:
  *         description: Seanslar ro'yxati
  */
-router.get("/", (req, res) => {
+router.get("/", async (req, res) => {
+  const sessions = await Session.find().sort({ id: 1 });
+  const movies = await Movie.find({ id: { $in: sessions.map((s) => s.movieId) } });
+
   const sessionsWithMovies = sessions.map((s) => {
     const movie = movies.find((m) => m.id === s.movieId);
     return {
-      ...s,
+      ...s.toJSON(),
       movie: movie ? { id: movie.id, title: movie.title, poster: movie.poster } : null
     };
   });
@@ -50,17 +55,17 @@ router.get("/", (req, res) => {
  *       404:
  *         description: Seans topilmadi
  */
-router.get("/:id", (req, res) => {
-  const sessionId = parseInt(req.params.id);
-  const session = sessions.find((s) => s.id === sessionId);
+router.get("/:id", async (req, res) => {
+  const sessionId = Number(req.params.id);
+  const session = Number.isInteger(sessionId) ? await Session.findOne({ id: sessionId }) : null;
 
   if (!session) {
     return res.status(404).json({ error: "Seans topilmadi" });
   }
 
-  const movie = movies.find((m) => m.id === session.movieId);
+  const movie = await Movie.findOne({ id: session.movieId });
   res.json({
-    ...session,
+    ...session.toJSON(),
     movie: movie || null
   });
 });
@@ -84,27 +89,22 @@ router.get("/:id", (req, res) => {
  *       404:
  *         description: Seans topilmadi
  */
-router.get("/:id/seats", (req, res) => {
-  const sessionId = parseInt(req.params.id);
-  const session = sessions.find((s) => s.id === sessionId);
+router.get("/:id/seats", async (req, res) => {
+  const sessionId = Number(req.params.id);
+  const session = Number.isInteger(sessionId) ? await Session.findOne({ id: sessionId }) : null;
 
   if (!session) {
     return res.status(404).json({ error: "Seans topilmadi" });
   }
 
-  const sessionBookings = bookings.filter((b) => b.sessionId === sessionId);
+  const sessionBookings = await Booking.find({ sessionId });
+  // "row-seat" keys give O(1) lookup instead of scanning bookings per seat
+  const takenSet = new Set(sessionBookings.map((b) => `${b.row}-${b.seat}`));
 
   const seats = [];
   for (let r = 1; r <= session.rows; r++) {
     for (let s = 1; s <= session.seatsPerRow; s++) {
-      const isTaken = sessionBookings.some(
-        (b) => b.row === r && b.seat === s
-      );
-      seats.push({
-        row: r,
-        seat: s,
-        taken: isTaken
-      });
+      seats.push({ row: r, seat: s, taken: takenSet.has(`${r}-${s}`) });
     }
   }
 

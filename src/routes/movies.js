@@ -1,5 +1,6 @@
 const express = require("express");
-const { movies, sessions } = require("../data/db");
+const Movie = require("../models/Movie");
+const Session = require("../models/Session");
 
 const router = express.Router();
 
@@ -55,31 +56,28 @@ const router = express.Router();
  *                 totalPages:
  *                   type: integer
  */
-router.get("/", (req, res) => {
-  let { genre, page = 1, limit = 10 } = req.query;
+router.get("/", async (req, res) => {
+  // Invalid or < 1 values fall back to defaults (avoids limit=0 -> Infinity pages)
+  const page = Math.max(parseInt(req.query.page) || 1, 1);
+  const limit = Math.max(parseInt(req.query.limit) || 10, 1);
+  // ?genre=a&genre=b arrives as an array: only a single string is a valid filter
+  const genre = typeof req.query.genre === "string" ? req.query.genre.trim().toLowerCase() : "";
+  const filter = genre ? { genre } : {};
 
-  page = parseInt(page);
-  limit = parseInt(limit);
-
-  let filteredMovies = movies;
-
-  if (genre) {
-    filteredMovies = filteredMovies.filter(
-      (m) => m.genre.toLowerCase() === genre.toLowerCase()
-    );
-  }
-
-  const total = filteredMovies.length;
-  const totalPages = Math.ceil(total / limit) || 1;
-  const startIndex = (page - 1) * limit;
-  const paginatedMovies = filteredMovies.slice(startIndex, startIndex + limit);
+  const [total, data] = await Promise.all([
+    Movie.countDocuments(filter),
+    Movie.find(filter)
+      .sort({ id: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+  ]);
 
   res.json({
-    data: paginatedMovies,
+    data,
     page,
     limit,
     total,
-    totalPages
+    totalPages: Math.ceil(total / limit) || 1
   });
 });
 
@@ -101,19 +99,22 @@ router.get("/", (req, res) => {
  *         description: Film ma'lumotlari va seanslar
  *       404:
  *         description: Film topilmadi
+ *         content:
+ *           application/json:
+ *             example: { "error": "Film topilmadi" }
  */
-router.get("/:id", (req, res) => {
-  const movieId = parseInt(req.params.id);
-  const movie = movies.find((m) => m.id === movieId);
+router.get("/:id", async (req, res) => {
+  const movieId = Number(req.params.id);
+  const movie = Number.isInteger(movieId) ? await Movie.findOne({ id: movieId }) : null;
 
   if (!movie) {
     return res.status(404).json({ error: "Film topilmadi" });
   }
 
-  const movieSessions = sessions.filter((s) => s.movieId === movieId);
+  const movieSessions = await Session.find({ movieId }).sort({ time: 1 });
 
   res.json({
-    ...movie,
+    ...movie.toJSON(),
     sessions: movieSessions
   });
 });
