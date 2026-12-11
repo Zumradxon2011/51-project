@@ -46,6 +46,13 @@ app.use((req, res) => {
 
 // Express 5 forwards rejected async handlers here: answer with JSON, not HTML
 app.use((err, req, res, next) => {
+  // Client mistakes carry their own 4xx status, e.g. broken JSON from
+  // express.json() is 400 "entity.parse.failed", a too large body is 413
+  const status = err.status || err.statusCode;
+  if (status >= 400 && status < 500) {
+    const message = err.type === "entity.parse.failed" ? "JSON formati noto'g'ri" : err.message;
+    return res.status(status).json({ error: message });
+  }
   console.error(err);
   res.status(500).json({ error: "Serverda xatolik yuz berdi" });
 });
