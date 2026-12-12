@@ -39,6 +39,27 @@ app.use("/movies", moviesRoutes);
 app.use("/sessions", sessionsRoutes);
 app.use("/bookings", bookingsRoutes);
 
+// Telegram bot in webhook mode. Render sets RENDER_EXTERNAL_URL itself, so locally
+// (no WEBHOOK_URL / RENDER_EXTERNAL_URL) this stays off and `npm run bot` polls instead.
+const bot = require("../bot/bot");
+const crypto = require("crypto");
+const WEBHOOK_BASE = process.env.WEBHOOK_URL || process.env.RENDER_EXTERNAL_URL;
+const botWebhookOn = bot.enabled && Boolean(WEBHOOK_BASE);
+
+if (botWebhookOn) {
+  const expected = Buffer.from(bot.webhookSecret());
+  app.post(bot.WEBHOOK_PATH, (req, res) => {
+    const given = Buffer.from(req.get("X-Telegram-Bot-Api-Secret-Token") || "");
+    // timingSafeEqual: comparison time does not leak how many characters matched
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+      return res.status(401).json({ error: "Ruxsat yo'q" });
+    }
+    // Reply to Telegram at once; a slow handler would make Telegram resend the update
+    res.sendStatus(200);
+    bot.handleUpdate(req.body || {});
+  });
+}
+
 // Unknown routes: JSON like every other API error (Express default is HTML)
 app.use((req, res) => {
   res.status(404).json({ error: "Bunday manzil topilmadi" });
@@ -63,6 +84,11 @@ connectDB()
   .then(() => {
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
+      if (botWebhookOn) {
+        // The bot talks to this same server: no trip through the public internet
+        bot.setApiUrl(`http://127.0.0.1:${PORT}`);
+        bot.setupWebhook(WEBHOOK_BASE).catch((err) => console.error("Bot webhook xatosi:", err.message));
+      }
     });
   })
   .catch((err) => {

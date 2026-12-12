@@ -4,10 +4,21 @@ require("dotenv").config({ quiet: true });
 const crypto = require("crypto");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
-const API_URL = (process.env.API_URL || "https://five1-project-1.onrender.com").replace(/\/$/, "");
+// let: in webhook mode the server points the bot at itself (see setApiUrl)
+let API_URL = (process.env.API_URL || "https://five1-project-1.onrender.com").replace(/\/$/, "");
 // Secret used to derive each Telegram user's API password (never stored anywhere)
 const BOT_SECRET = process.env.BOT_SECRET || BOT_TOKEN;
 const TG_URL = `https://api.telegram.org/bot${BOT_TOKEN}`;
+const WEBHOOK_PATH = "/telegram/webhook";
+
+// Telegram sends this value in the X-Telegram-Bot-Api-Secret-Token header,
+// so only Telegram (not random visitors) can post updates to our webhook
+const webhookSecret = () =>
+  BOT_TOKEN ? crypto.createHmac("sha256", BOT_TOKEN).update("cinebook-webhook").digest("hex") : "";
+
+const setApiUrl = (url) => {
+  API_URL = url.replace(/\/$/, "");
+};
 
 const UZ_MONTHS = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
 
@@ -245,7 +256,27 @@ async function onCallback(cb) {
   });
 }
 
-// ---------- Main loop (long polling) ----------
+// ---------- Setup ----------
+
+const COMMANDS = [
+  { command: "filmlar", description: "Filmlar va seanslar" },
+  { command: "biletlarim", description: "Band qilgan joylarim" }
+];
+
+// Webhook mode (Render): Telegram POSTs every update to publicUrl + WEBHOOK_PATH
+async function setupWebhook(publicUrl) {
+  const url = publicUrl.replace(/\/$/, "") + WEBHOOK_PATH;
+  await tg("setWebhook", {
+    url,
+    secret_token: webhookSecret(),
+    allowed_updates: ["message", "callback_query"]
+  });
+  await tg("setMyCommands", { commands: COMMANDS });
+  const me = await tg("getMe");
+  console.log(`@${me.username} webhook rejimida: ${url}, API: ${API_URL}`);
+}
+
+// ---------- Main loop (long polling, local only) ----------
 
 async function main() {
   if (!BOT_TOKEN) {
@@ -253,14 +284,22 @@ async function main() {
     process.exit(1);
   }
 
+  // A bot has either a webhook or polling, never both. Do not silently delete
+  // the webhook here: that would switch the Render bot off.
+  const info = await tg("getWebhookInfo");
+  if (info.url) {
+    console.error(
+      `Bu botda webhook yoqilgan (${info.url}), bot Render'da ishlayapti.\n` +
+        `Lokal polling uchun avval webhookni o'chiring: npm run bot -- --delete-webhook`
+    );
+    if (!process.argv.includes("--delete-webhook")) process.exit(1);
+    await tg("deleteWebhook");
+    console.log("Webhook o'chirildi. Render qayta ishga tushganda uni yana yoqadi.");
+  }
+
   const me = await tg("getMe");
-  await tg("setMyCommands", {
-    commands: [
-      { command: "filmlar", description: "Filmlar va seanslar" },
-      { command: "biletlarim", description: "Band qilgan joylarim" }
-    ]
-  });
-  console.log(`@${me.username} ishga tushdi, API: ${API_URL}`);
+  await tg("setMyCommands", { commands: COMMANDS });
+  console.log(`@${me.username} polling rejimida ishga tushdi, API: ${API_URL}`);
 
   let offset = 0;
   for (;;) {
@@ -295,4 +334,13 @@ async function handle(update) {
 
 if (require.main === module) main();
 
-module.exports = { api, credentials, formatTime, moviesScreen, sessionsScreen, seatsScreen, myBookingsScreen, getToken, authApi };
+module.exports = {
+  enabled: Boolean(BOT_TOKEN),
+  WEBHOOK_PATH,
+  webhookSecret,
+  setApiUrl,
+  setupWebhook,
+  handleUpdate: handle,
+  // exported for tests
+  api, credentials, formatTime, moviesScreen, sessionsScreen, seatsScreen, myBookingsScreen, getToken, authApi
+};

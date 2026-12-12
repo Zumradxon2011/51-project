@@ -11,3 +11,6 @@ services:
         generateValue: true
       - key: MONGO_URI
         sync: false
+      # Telegram bot token from BotFather: set its value in the Render dashboard
+      - key: BOT_TOKEN
+        sync: false
