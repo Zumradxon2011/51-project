@@ -5,7 +5,7 @@ const crypto = require("crypto");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 // let: in webhook mode the server points the bot at itself (see setApiUrl)
-let API_URL = (process.env.API_URL || "https://five1-project-1.onrender.com").replace(/\/$/, "");
+let API_URL = (process.env.API_URL || "https://five1-project.onrender.com").replace(/\/$/, "");
 // Secret used to derive each Telegram user's API password (never stored anywhere)
 const BOT_SECRET = process.env.BOT_SECRET || BOT_TOKEN;
 const TG_URL = `https://api.telegram.org/bot${BOT_TOKEN}`;
