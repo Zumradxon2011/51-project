@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
+    "bot": "node bot/bot.js",
     "build:client": "npm --prefix client run build",
     "dev:client": "npm --prefix client run dev"
   },
